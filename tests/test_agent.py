@@ -79,3 +79,40 @@ def test_model_is_forced_to_use_tools_and_ticket_is_delimited():
     call = client.calls[0]
     assert call["tool_choice"] == {"type": "any"}
     assert call["messages"][0]["content"].startswith("<ticket>")
+
+
+# ---- Gemini path -----------------------------------------------------------------------
+import json
+
+from app.agent import triage_ticket_gemini
+
+
+class FakeGemini:
+    def __init__(self, text):
+        self.calls = []
+        self.models = SimpleNamespace(generate_content=self._gen)
+        self._text = text
+
+    def _gen(self, **kwargs):
+        self.calls.append(kwargs)
+        return SimpleNamespace(text=self._text)
+
+
+def test_gemini_path_injects_real_order_data_and_validates():
+    client = FakeGemini(json.dumps(VALID))
+    result = triage_ticket_gemini(client, "Where is ord-1001? It is very late.")
+    assert result.category == "shipping"
+    sent = client.calls[0]["contents"]
+    assert "Aramex" in sent and sent.startswith("<ticket>")  # order looked up, ticket delimited
+
+
+def test_gemini_unknown_order_is_reported_not_invented():
+    client = FakeGemini(json.dumps(VALID))
+    triage_ticket_gemini(client, "Status of ORD-9999 please, thanks.")
+    assert "No order found" in client.calls[0]["contents"]
+
+
+@pytest.mark.parametrize("bad", ["not json at all", json.dumps(dict(VALID, priority="catastrophic")), ""])
+def test_gemini_invalid_output_raises_triage_error(bad):
+    with pytest.raises(TriageError):
+        triage_ticket_gemini(FakeGemini(bad), "Some ticket text here.")

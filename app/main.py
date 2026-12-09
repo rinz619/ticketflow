@@ -11,7 +11,7 @@ from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 
-from .agent import MODEL, TriageError, triage_ticket
+from .agent import GEMINI_MODEL, MODEL, TriageError, triage_ticket, triage_ticket_gemini
 from .heuristic import heuristic_triage
 from .ratelimit import RateLimiter, RateLimitError, client_ip
 from .schemas import TicketIn
@@ -28,16 +28,36 @@ limiter = RateLimiter(
 state: dict = {}
 
 
-def llm_enabled() -> bool:
-    return bool(os.getenv("ANTHROPIC_API_KEY"))
+def provider() -> str | None:
+    """LLM_PROVIDER=gemini|claude forces a choice; otherwise use whichever key is set (Gemini first)."""
+    wanted = os.getenv("LLM_PROVIDER", "").lower()
+    has_gemini = bool(os.getenv("GEMINI_API_KEY") or os.getenv("GOOGLE_API_KEY"))
+    has_claude = bool(os.getenv("ANTHROPIC_API_KEY"))
+    if wanted == "gemini" and has_gemini:
+        return "gemini"
+    if wanted == "claude" and has_claude:
+        return "claude"
+    if wanted in ("gemini", "claude"):
+        return None  # forced provider has no key: fall back to demo mode, never a surprise bill
+    return "gemini" if has_gemini else "claude" if has_claude else None
 
 
-def get_client():
-    if "client" not in state:
-        from anthropic import Anthropic
+def model_name() -> str:
+    return {"gemini": GEMINI_MODEL, "claude": MODEL}.get(provider() or "", "heuristic")
 
-        state["client"] = Anthropic(timeout=30.0, max_retries=2)
-    return state["client"]
+
+def get_client(kind: str):
+    if kind not in state:
+        if kind == "gemini":
+            from google import genai
+            from google.genai import types
+
+            state[kind] = genai.Client(http_options=types.HttpOptions(timeout=30_000))
+        else:
+            from anthropic import Anthropic
+
+            state[kind] = Anthropic(timeout=30.0, max_retries=2)
+    return state[kind]
 
 
 def client_key(request: Request) -> str:
@@ -58,7 +78,7 @@ app = FastAPI(title="TicketFlow", version="1.0.0", lifespan=lifespan)
 def health():
     return {
         "status": "ok",
-        "engine": MODEL if llm_enabled() else "demo mode (keyword heuristic, no API key)",
+        "engine": model_name() if provider() else "demo mode (keyword heuristic, no API key)",
         "stats": state["store"].stats(),
     }
 
@@ -71,10 +91,14 @@ def create_ticket(body: TicketIn, request: Request):
         raise HTTPException(429, str(exc))
 
     text = body.text.strip()
-    if llm_enabled():
+    kind = provider()
+    if kind:
         try:
-            triage = triage_ticket(get_client(), text)
-            engine = MODEL
+            if kind == "gemini":
+                triage = triage_ticket_gemini(get_client(kind), text)
+            else:
+                triage = triage_ticket(get_client(kind), text)
+            engine = model_name()
         except TriageError:
             log.exception("Agent produced no valid triage")
             raise HTTPException(502, "The AI could not triage this ticket. Please try again.")

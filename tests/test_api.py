@@ -7,7 +7,8 @@ from fastapi.testclient import TestClient
 
 @pytest.fixture
 def client(tmp_path, monkeypatch):
-    monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
+    for k in ("ANTHROPIC_API_KEY", "GEMINI_API_KEY", "GOOGLE_API_KEY", "LLM_PROVIDER"):
+        monkeypatch.delenv(k, raising=False)
     monkeypatch.setenv("DB_PATH", str(tmp_path / "api.db"))
     monkeypatch.setenv("RATE_LIMIT_PER_MIN", "3")
     import app.main as main
@@ -48,3 +49,19 @@ def test_forged_forwarded_header_does_not_bypass_limit(client):
         assert client.post("/api/tickets", json={"text": "Where is my order please?"}, headers=h).status_code == 201
     h = {"X-Forwarded-For": "8.8.8.8, 1.2.3.4"}
     assert client.post("/api/tickets", json={"text": "Where is my order please?"}, headers=h).status_code == 429
+
+
+def test_provider_selection(monkeypatch):
+    import app.main as main
+
+    for k in ("GEMINI_API_KEY", "GOOGLE_API_KEY", "ANTHROPIC_API_KEY", "LLM_PROVIDER"):
+        monkeypatch.delenv(k, raising=False)
+    assert main.provider() is None                       # no keys: demo mode
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "x")
+    assert main.provider() == "claude"
+    monkeypatch.setenv("GEMINI_API_KEY", "y")
+    assert main.provider() == "gemini"                   # Gemini preferred when both exist
+    monkeypatch.setenv("LLM_PROVIDER", "claude")
+    assert main.provider() == "claude"                   # explicit choice wins
+    monkeypatch.delenv("ANTHROPIC_API_KEY")
+    assert main.provider() is None                       # forced provider without key: demo, not a surprise bill
