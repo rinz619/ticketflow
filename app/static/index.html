@@ -1,0 +1,100 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>TicketFlow</title>
+<style>
+  :root { --bg:#0e1116; --card:#161b22; --line:#2a313c; --text:#e6edf3; --mute:#8b949e; --accent:#d97757; }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--bg); color:var(--text); font:16px/1.55 system-ui,sans-serif; }
+  main { max-width:800px; margin:0 auto; padding:32px 16px 64px; }
+  h1 { margin:0 0 4px; font-size:26px; }
+  .sub { color:var(--mute); margin:0 0 20px; }
+  textarea { width:100%; min-height:110px; padding:12px 14px; border-radius:10px; border:1px solid var(--line);
+             background:var(--card); color:var(--text); font:inherit; resize:vertical; }
+  button { margin-top:8px; padding:12px 18px; border:0; border-radius:10px; background:var(--accent); color:#fff; font-weight:600; cursor:pointer; }
+  button:disabled { opacity:.5; cursor:wait; }
+  .chips { display:flex; flex-wrap:wrap; gap:8px; margin:12px 0 20px; }
+  .chip { background:var(--card); border:1px solid var(--line); color:var(--mute); padding:6px 10px; border-radius:999px; font-size:13px; cursor:pointer; }
+  .chip:hover { color:var(--text); }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:12px; padding:16px; margin-bottom:14px; }
+  .tags { display:flex; flex-wrap:wrap; gap:6px; margin-bottom:8px; }
+  .tag { font-size:12px; padding:2px 9px; border-radius:999px; border:1px solid var(--line); color:var(--mute); }
+  .p-urgent { color:#ff7b72; border-color:#ff7b72; } .p-high { color:#ffa657; border-color:#ffa657; }
+  .p-medium { color:#e3b341; border-color:#e3b341; } .p-low { color:#7ee787; border-color:#7ee787; }
+  .label { color:var(--mute); font-size:12px; text-transform:uppercase; letter-spacing:.06em; margin-top:10px; }
+  .orig { color:var(--mute); font-size:14px; }
+  .err { color:#ff7b72; margin-top:8px; }
+  .note { color:var(--mute); font-size:13px; margin-top:6px; }
+</style>
+</head>
+<body>
+<main>
+  <h1>TicketFlow</h1>
+  <p class="sub">A Claude agent that triages support tickets. It looks up order data with a tool, then returns validated structured output: category, priority, sentiment, summary and a draft reply.</p>
+
+  <textarea id="text" maxlength="2000" placeholder="Paste a customer ticket…"></textarea>
+  <button id="go">Triage ticket</button>
+  <div class="err" id="err"></div>
+  <div class="chips" id="chips"></div>
+  <div class="note">Try a sample. Order ids ORD-1001 to ORD-1004 exist in the demo data.</div>
+  <div id="list" style="margin-top:20px"></div>
+</main>
+<script>
+const samples = [
+  "Hi, my order ORD-1001 was supposed to arrive already and I still have nothing. This is frustrating, where is it?",
+  "I was charged twice for ORD-1002 and I need this fixed immediately please.",
+  "I cannot log in to my account, the password reset email never arrives.",
+  "Just wanted to say thank you, the keyboard I bought is excellent and arrived early!"
+];
+const $ = id => document.getElementById(id);
+const esc = s => String(s).replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+samples.forEach(t => {
+  const c = document.createElement("span");
+  c.className = "chip"; c.textContent = t.slice(0, 48) + "…";
+  c.onclick = () => { $("text").value = t; };
+  $("chips").appendChild(c);
+});
+
+function render(items) {
+  $("list").innerHTML = items.map(t => `
+    <div class="card">
+      <div class="tags">
+        <span class="tag">${esc(t.category)}</span>
+        <span class="tag p-${esc(t.priority)}">${esc(t.priority)}</span>
+        <span class="tag">${esc(t.sentiment)}</span>
+        <span class="tag">engine: ${esc(t.engine)}</span>
+      </div>
+      <div class="orig">“${esc(t.text.slice(0, 200))}${t.text.length > 200 ? "…" : ""}”</div>
+      <div class="label">Summary</div><div>${esc(t.summary)}</div>
+      <div class="label">Suggested reply</div><div>${esc(t.suggested_reply)}</div>
+    </div>`).join("");
+}
+
+async function load() {
+  const res = await fetch("/api/tickets");
+  if (res.ok) render(await res.json());
+}
+
+$("go").onclick = async () => {
+  $("err").textContent = "";
+  const text = $("text").value.trim();
+  if (text.length < 10) { $("err").textContent = "Please enter at least 10 characters."; return; }
+  $("go").disabled = true;
+  try {
+    const res = await fetch("/api/tickets", {
+      method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify({text})
+    });
+    if (!res.ok) {
+      const body = await res.json().catch(() => ({}));
+      throw new Error(typeof body.detail === "string" ? body.detail : "Request failed (" + res.status + ")");
+    }
+    await load();
+  } catch (e) { $("err").textContent = e.message; }
+  finally { $("go").disabled = false; }
+};
+load();
+</script>
+</body>
+</html>

@@ -1,0 +1,6 @@
+{
+  "ORD-1001": {"status": "shipped", "carrier": "Aramex", "eta": "2026-12-12", "items": ["Wireless mouse"], "total_aed": 89},
+  "ORD-1002": {"status": "delivered", "carrier": "DHL", "delivered_on": "2026-12-03", "items": ["USB-C hub", "HDMI cable"], "total_aed": 215},
+  "ORD-1003": {"status": "processing", "carrier": null, "eta": "2026-12-15", "items": ["Mechanical keyboard"], "total_aed": 340},
+  "ORD-1004": {"status": "cancelled", "carrier": null, "refund_status": "refund issued", "items": ["Laptop stand"], "total_aed": 129}
+}
