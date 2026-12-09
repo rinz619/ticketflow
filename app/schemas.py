@@ -1,4 +1,4 @@
-"""Pydantic models. `Triage` is both the validated result and the JSON schema given to Claude."""
+"""Pydantic models. `Triage` is both the validated result and the JSON schema given to the model."""
 from typing import Literal
 
 from pydantic import BaseModel, Field

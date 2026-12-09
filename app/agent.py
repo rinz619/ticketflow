@@ -1,4 +1,4 @@
-"""Tool-calling agent loop. The Anthropic client is injected so the loop is unit-testable offline."""
+"""Triage agents: a Claude tool-calling loop and a Gemini structured-output path. Clients are injected so both are unit-testable offline."""
 from __future__ import annotations
 
 import json

@@ -1,4 +1,4 @@
-"""FastAPI app: POST /api/tickets triages a ticket with a Claude tool-calling agent."""
+"""FastAPI app: POST /api/tickets triages a ticket with a Gemini or Claude agent."""
 from __future__ import annotations
 
 import hashlib
