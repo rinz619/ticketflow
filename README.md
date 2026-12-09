@@ -8,7 +8,7 @@
 
 TicketFlow is an AI agent that reads a customer support ticket, **looks up the real order with a tool**, and returns **validated structured data**: category, priority, sentiment, a summary and a draft reply for the support agent. Results are stored in SQLite.
 
-**Live demo:** _add your deployed URL here_
+**Live demo:** https://ticketflow-k9mf.onrender.com/ (free tier: the first request after idle can take about a minute)
 
 ## Why this project
 
